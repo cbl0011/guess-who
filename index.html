@@ -26,14 +26,23 @@ input,textarea,select{width:100%;min-height:44px;padding:9px 12px;border:2px sol
 textarea{resize:vertical;min-height:72px}
 label{display:block;font-weight:500}label>*{margin-top:4px;font-weight:400}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.push{margin-left:auto}
-.stack{display:grid;gap:14px}
+.stack{display:grid;gap:14px;align-content:start}
 .panel{background:var(--card);border-radius:18px;padding:18px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .muted{color:var(--soft)}.small{font-size:14px}
 .home{display:grid;grid-template-columns:1.1fr 1fr;gap:32px;align-items:center;min-height:90vh}
 .home svg{width:100%;height:auto;display:block}
 .code{font-weight:900;font-size:26px;letter-spacing:.08em}
-.seat{display:flex;gap:10px;align-items:center;background:#fff;border-radius:12px;padding:8px 12px}
+.people{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.seat{background:var(--c,var(--ink));color:#fff;border-radius:14px;padding:10px 14px;border:3px solid transparent}
+.seat.me{border-color:#fff;box-shadow:0 0 0 3px var(--ink)}
+.seat .who{font-weight:900;font-size:20px;line-height:1.2;overflow-wrap:anywhere}
+.seat .dot{display:inline-block;margin-right:6px}.seat .dot.on{background:#7dffb0}
+.seat button.link{color:#fff;padding:0;min-height:32px}.seat button.link:hover{background:none;text-decoration-thickness:3px}
+.see{display:flex;gap:10px;align-items:center;font-weight:500}.see svg{width:26px;height:26px;flex:none}
+.state{border-radius:14px;padding:14px 18px;font-size:18px;background:#fff;border:3px solid var(--ink)}
+.state.live{background:var(--ok);border-color:var(--ok);color:#fff}
+.swap{justify-self:center}
 .dot{width:12px;height:12px;border-radius:50%;background:#aaa;flex:none}.dot.on{background:var(--ok)}
 .score{font-weight:900;font-size:22px}
 .tabs{display:flex;gap:8px;overflow-x:auto;padding:4px}.tabs button{flex:none}
@@ -43,11 +52,17 @@ label{display:block;font-weight:500}label>*{margin-top:4px;font-weight:400}
 .face .big{font-size:clamp(28px,6vw,52px);font-weight:900;line-height:1.1;padding:16px;overflow-wrap:anywhere}
 .p0{--c:var(--red)}.p1{--c:var(--blue)}
 .char{border-top:10px solid var(--c,var(--ink))}
-.back{background:var(--c);color:#fff}.back .big{font-size:120px}
+.head{container-type:inline-size;width:100%;max-width:400px;margin:0 auto;position:relative}
+.card{position:relative;z-index:1;width:84%;margin:0 auto -17%;padding:2.5cqw;background:#fff;border:max(2px,1cqw) solid var(--c);border-radius:4cqw;box-shadow:0 1.5cqw 0 rgb(29 26 38/.2)}
+.card .face{border-radius:2.5cqw}.card .face .big{font-size:12cqw;padding:3cqw}
+.card .cap{text-align:center;font-weight:900;font-size:max(13px,5.5cqw);line-height:1.15;padding-top:2cqw;overflow-wrap:anywhere}
+.head svg{display:block;width:58%;margin:auto}
+.shirt{position:absolute;left:23%;right:23%;bottom:3.5cqw;text-align:center;color:#fff;font-weight:900;font-size:max(13px,7cqw);line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.back{background:var(--c);color:#fff}.card .back .big{font-size:50cqw;padding:0;line-height:1}
 .drop{border:3px dashed var(--soft);cursor:pointer;min-height:0;padding:0;background:#f6f4fa;font-weight:500}
 .drop.over,.drop:hover{border-color:var(--c);background:#fff}
 .play{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
-.mine{display:grid;grid-template-columns:130px 1fr;gap:16px;align-items:center}.mine .back .big{font-size:72px}
+.mine{display:grid;grid-template-columns:170px 1fr;gap:16px;align-items:center}
 .flip{animation:flip .6s ease-out}@keyframes flip{from{transform:rotateY(90deg)}}
 .hint{background:var(--ink);color:#fff;border-radius:14px;padding:14px 18px;overflow-wrap:anywhere}
 .notes{list-style:none;margin:0;padding:0}.notes li{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
@@ -57,6 +72,7 @@ label{display:block;font-weight:500}label>*{margin-top:4px;font-weight:400}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:12px 20px;max-width:90vw;font-weight:500;z-index:9}
 #toast:empty{display:none}
 .err{color:#a32106;font-weight:500}
+@media(max-width:560px){.seat{padding:8px}.seat .who{font-size:16px}.seat .small{font-size:13px}}
 @media(max-width:760px){.home,.play,.two{grid-template-columns:minmax(0,1fr)}.home{min-height:0}.home svg{max-width:340px;margin:auto}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
@@ -393,6 +409,30 @@ function face(c, img, cls) {
   return h('div', { class: 'face ' + (cls || '') },
     img ? h('img', { src: img, alt: c.name || 'Character picture' }) : h('div', { class: 'big' }, c.name || (c.key ? 'Loading picture…' : '')));
 }
+// The two players, one drawing per seat. Fixed artwork: no outside data goes into this markup.
+const KIDS = [{ skin: '#c98455', hair: '#2b1a14', shirt: '#d93a1c' }, { skin: '#f3c39c', hair: '#8a3f16', shirt: '#2350d8' }];
+const kid = (i, look) => { const { skin, hair, shirt } = KIDS[i]; return `<path d="M20 330q0-95 90-95t90 95z" fill="${shirt}"/><rect x="88" y="196" width="44" height="54" rx="20" fill="${skin}"/><path d="M88 222q22 22 44 0v10q-22 20-44 0z" opacity=".15"/><ellipse cx="110" cy="138" rx="66" ry="76" fill="${skin}"/><path d="M42 138q-10-92 68-92t68 92q-8-40-28-52-40 12-80 0-20 12-28 52z" fill="${hair}"/><circle cx="${86 + look}" cy="150" r="7"/><circle cx="${134 + look}" cy="150" r="7"/><path d="M${90 + look / 2} 178q20 18 40 0" fill="none" stroke="#1d1a26" stroke-width="6" stroke-linecap="round"/>`; };
+// A player wearing a card on a headband: the character is on the card, the player's name is on the shirt.
+function wearing(i, player, inside, caption, cls) {
+  const e = h('div', { class: `head p${i}` }, h('div', { class: 'card ' + (cls || '') }, inside, caption && h('div', { class: 'cap' }, caption)));
+  e.insertAdjacentHTML('beforeend', `<svg viewBox="10 44 200 278" aria-hidden="true">${kid(i, 0)}<path d="M45 112q65 22 130 0v16q-65 22-130 0z" fill="#1d1a26"/></svg>`);
+  e.append(h('div', { class: 'shirt' }, player));
+  return e;
+}
+// Eye open or crossed out, with who can see what in words.
+function sees(open, words, cls) {
+  const e = h('div', { class: 'see ' + (cls || '') });
+  e.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 12q10-13 20 0-10 13-20 0z"/><circle cx="12" cy="12" r="3"/>${open ? '' : '<path d="M4 21 20 3"/>'}</svg>`);
+  e.append(h('span', {}, words)); return e;
+}
+// The same three people, in the same order and colours, on everyone's screen. list: host, player 1, player 2.
+function people(list) {
+  return h('div', { class: 'people' }, list.map((p, i) => h('div', { class: `seat ${i ? 'p' + (i - 1) : ''} ${p && p.me ? 'me' : ''}` },
+    h('div', { class: 'small' }, i ? `Player ${i}` : 'Host', p && p.me && ' · you'),
+    p ? [h('div', { class: 'who' }, i > 0 && h('span', { class: 'dot' + (p.on ? ' on' : '') }), p.name),
+         h('div', { class: 'small' }, h('span', { class: 'score' }, String(p.score)), p.score === 1 ? ' point' : ' points', p.on === false && ' · offline'), p.extra]
+      : h('div', {}, 'Waiting for someone to join'))));
+}
 const backCard = () => h('div', { class: 'face back', role: 'img', 'aria-label': 'Hidden character' }, h('div', { class: 'big' }, '?'));
 
 function homeView() {
@@ -414,9 +454,8 @@ function homeView() {
     h('label', {}, 'Lobby code', h('input', { id: 'code', value: code, maxlength: 5, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'From your host' })),
     h('button', { class: code ? 'go' : '', id: 'join' }, 'Join as a player'));
   const art = h('div', { 'aria-hidden': 'true' });
-  // Fixed drawing, no outside data in it.
-  const kid = (x, skin, hair, shirt, card, look) => `<g transform="translate(${x} 0)"><path d="M20 330q0-95 90-95t90 95z" fill="${shirt}"/><rect x="88" y="196" width="44" height="54" rx="20" fill="${skin}"/><path d="M88 222q22 22 44 0v10q-22 20-44 0z" opacity=".15"/><ellipse cx="110" cy="138" rx="66" ry="76" fill="${skin}"/><path d="M42 138q-10-92 68-92t68 92q-8-40-28-52-40 12-80 0-20 12-28 52z" fill="${hair}"/><circle cx="${86 + look}" cy="150" r="7"/><circle cx="${134 + look}" cy="150" r="7"/><path d="M${90 + look / 2} 178q20 18 40 0" fill="none" stroke="#1d1a26" stroke-width="6" stroke-linecap="round"/><g transform="rotate(${look > 0 ? -5 : 5} 110 80)"><rect x="66" y="28" width="88" height="98" rx="8" fill="#1d1a26" opacity=".18" transform="translate(4 5)"/><rect x="66" y="28" width="88" height="98" rx="8" fill="#fff"/><rect x="66" y="28" width="88" height="14" rx="6" fill="${card}"/><text x="110" y="107" text-anchor="middle" font-size="70" font-weight="900" font-family="Rubik,sans-serif" fill="${card}">?</text></g></g>`;
-  art.innerHTML = `<svg viewBox="0 0 460 330">${kid(10, '#c98455', '#2b1a14', '#d93a1c', '#d93a1c', 9)}${kid(230, '#f3c39c', '#8a3f16', '#2350d8', '#2350d8', -9)}</svg>`;
+  const note = (i, look) => `<g transform="rotate(${look > 0 ? -5 : 5} 110 80)"><rect x="70" y="33" width="88" height="98" rx="8" fill="#1d1a26" opacity=".18"/><rect x="66" y="28" width="88" height="98" rx="8" fill="#fff"/><rect x="66" y="28" width="88" height="14" rx="6" fill="${KIDS[i].shirt}"/><text x="110" y="107" text-anchor="middle" font-size="70" font-weight="900" font-family="Rubik,sans-serif" fill="${KIDS[i].shirt}">?</text></g>`;
+  art.innerHTML = `<svg viewBox="0 0 460 330"><g transform="translate(10 0)">${kid(0, 9)}${note(0, 9)}</g><g transform="translate(230 0)">${kid(1, -9)}${note(1, -9)}</g></svg>`;
   return h('main', { class: 'home' },
     h('div', { class: 'stack' }, h('h1', {}, 'Who am I?'),
       h('p', { style: 'max-width:46ch' }, 'One host, two players. The host gives each player a secret character. You see your friend’s, but not your own, so ask yes or no questions until you get it.'), art),
@@ -433,20 +472,20 @@ function hostView() {
   const top = h('header', { class: 'stack' },
     h('div', { class: 'row' },
       h('div', {}, h('div', { class: 'small' }, 'Lobby code'), h('div', { class: 'code' }, S.code)),
-      h('div', { class: 'seat' }, h('strong', {}, S.name + ' (you, hosting)'), h('span', { class: 'score', title: 'Points' }, String(S.score))),
       h('button', { onclick: async () => { try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch { prompt('Copy this link:', url); } } }, 'Copy invite link'),
       h('button', { class: 'link push', onclick: endLobby }, 'End lobby')),
     busy && h('p', { class: 'err', role: 'status' }, busy),
-    h('div', { class: 'two' }, S.players.map((p, i) => h('div', { class: 'seat' },
-      h('span', { class: 'dot' + (isOn(i) ? ' on' : '') }),
-      p ? [h('strong', {}, p.name), h('span', { class: 'muted small' }, isOn(i) ? '' : 'offline'),
-           h('span', { class: 'score push', title: 'Points' }, String(p.score)), !midRound() && isOn(i) && h('button', { class: 'link small', id: 'mkhost' + i, onclick: () => makeHost(i) }, 'Make host'),
-           h('button', { class: 'link small', 'aria-label': 'Remove ' + p.name, onclick: () => kick(i) }, 'Remove')]
-        : h('span', { class: 'muted' }, `Waiting for player ${i + 1}…`)))),
+    people([{ name: S.name, score: S.score, me: true }, ...S.players.map((p, i) => p && { name: p.name, score: p.score, on: isOn(i),
+      extra: h('button', { class: 'link small', 'aria-label': 'Remove ' + p.name, onclick: () => kick(i) }, 'Remove') })]),
     h('div', { class: 'tabs' }, S.rounds.map((x, i) => h('button', { 'aria-pressed': String(x === r), onclick: () => { S.cur = x.id; save(); render(); } },
       `Round ${S.base + i + 1}${x.phase === 'play' ? ' · live' : x.phase === 'done' ? ' · done' : ''}`)),
       h('button', { id: 'addround', onclick: () => { const x = newRound(); S.rounds.push(x); S.cur = x.id; save(); render(); } }, '+ Add round')));
 
+  const hostSwap = h('div', { class: 'panel stack' }, h('h3', {}, 'Change who’s hosting'),
+    midRound() ? h('p', { class: 'muted' }, 'You can hand over hosting when this round is finished.') : [
+      h('p', { class: 'muted' }, 'You’ll take their place as a player and get to guess. Scores and the lobby code stay the same.'),
+      h('div', { class: 'row' }, S.players.map((p, i) => p && h('button', { id: 'mkhost' + i, disabled: !isOn(i), onclick: () => makeHost(i) }, `Make ${p.name} the host${isOn(i) ? '' : ' (offline)'}`)),
+        !S.players.some(Boolean) && h('span', { class: 'muted' }, 'Nobody has joined yet.'))]);
   let body;
   if (r.phase === 'draft') {
     const edit = i => {
@@ -457,7 +496,8 @@ function hostView() {
         ondrop: e => { lastCard = i; setPic(c, e.dataTransfer.files[0]); } },
         c.img ? h('img', { src: c.img, alt: 'Chosen picture' }) : h('span', { style: 'padding:16px' }, 'Choose a picture, or drop or paste one here'));
       return h('div', { class: `panel char stack p${i}`, onfocusin: () => lastCard = i },
-        h('h2', {}, `${pn(i)}’s character`), pick, file,
+        h('h2', {}, `${pn(i)}’s character`), wearing(i, pn(i), pick), file,
+        sees(false, 'Only you can see this for now'),
         c.img && h('button', { class: 'link', onclick: () => { c.img = c.key = ''; save(); render(); } }, 'Remove picture'),
         h('label', {}, 'Name', h('input', { id: 'cname' + i, value: c.name, maxlength: 60, oninput: e => { c.name = e.target.value; save(); ready(); } })),
         h('label', {}, 'Host note (only you see this)', h('textarea', { id: 'cnote' + i, maxlength: 400, value: c.note, oninput: e => { c.note = e.target.value; save(); } })));
@@ -469,19 +509,21 @@ function hostView() {
       if (why()) return; r.phase = 'play'; r.shown = r.show === 'start' && !!r.rule.trim(); S.live = r.id; commit(); scrollTo(0, 0);
     } }, `Start round ${S.base + n}`), msg = h('span', { class: 'small' });
     const ready = () => { go.disabled = !!why(); msg.textContent = why(); }; ready();
-    body = [h('div', { class: 'two' }, edit(0), edit(1)),
+    body = [h('div', { class: 'state' }, sees(false, `Round ${S.base + n} hasn’t started. Players can’t see either character until you press Start.`)),
+      h('div', { class: 'two' }, edit(0), edit(1)),
+      h('button', { class: 'swap', id: 'swapchars', onclick: () => { r.c.reverse(); save(); render(); } }, `⇄ Swap the characters between ${pn(0)} and ${pn(1)}`),
       h('div', { class: 'panel stack' },
         h('label', {}, 'Rule or link between them', h('textarea', { id: 'rule', maxlength: 400, value: r.rule, placeholder: 'Example: they share a first name, but people don’t usually call them by it', oninput: e => { r.rule = e.target.value; save(); } })),
         h('label', {}, 'When do players see the rule?', h('select', { id: 'show', value: r.show, onchange: e => { r.show = e.target.value; save(); } },
           [['start', 'From the start'], ['later', 'When I reveal it as a hint'], ['never', 'Never, it’s just for me']].map(([v, t]) => h('option', { value: v, selected: v === r.show }, t))))),
       h('div', { class: 'row' }, go, msg,
-        h('button', { class: 'push', onclick: () => { r.c.reverse(); save(); render(); } }, 'Swap characters'),
-        S.rounds.length > 1 && h('button', { class: 'link', onclick: () => { if (!confirm('Delete this round?')) return; S.rounds.splice(n - 1, 1); S.cur = S.rounds[Math.max(0, n - 2)].id; commit(); } }, 'Delete round'))];
+        S.rounds.length > 1 && h('button', { class: 'link push', onclick: () => { if (!confirm('Delete this round?')) return; S.rounds.splice(n - 1, 1); S.cur = S.rounds[Math.max(0, n - 2)].id; commit(); } }, 'Delete round')), hostSwap];
   } else {
     const on = r.phase === 'play', isLive = lv === r;
     const show = i => { const c = r.c[i], P = S.players[i];
       return h('div', { class: `panel char stack p${i}` },
-        h('h2', {}, `${pn(i)} is ${c.name || 'this one'}`), face(c, c.img),
+        h('h2', {}, `${pn(i)} is ${c.name || 'this one'}`), wearing(i, pn(i), face(c, c.img), c.img && c.name),
+        r.solved[i] || !on ? sees(true, 'Everyone can see this now') : sees(false, `${pn(1 - i)} can see this. ${pn(i)} can’t.`),
         c.note && h('p', { class: 'muted' }, 'Note: ' + c.note),
         h('p', {}, r.solved[i] ? 'Solved' : on ? 'Still guessing' : 'Not solved', ` · ${r.wrong[i]} wrong ${r.wrong[i] === 1 ? 'guess' : 'guesses'}`),
         isLive && h('div', { class: 'row' }, r.solved[i]
@@ -489,12 +531,15 @@ function hostView() {
           : on && [h('button', { class: 'ok', id: 'right' + i, onclick: () => { r.solved[i] = true; if (P) P.score++; if (r.solved[0] && r.solved[1]) finish(r); commit(); } }, 'Got it right'),
                    h('button', { id: 'wrong' + i, onclick: () => { r.wrong[i]++; commit(); } }, 'Wrong guess')])); };
     const next = S.rounds.find((x, i) => i > n - 1 && x.phase === 'draft') || S.rounds.find(x => x.phase === 'draft');
-    body = [h('div', { class: 'two' }, show(0), show(1)),
+    body = [h('div', { class: 'state' + (on ? ' live' : '') }, on
+        ? sees(true, `Round ${S.base + n} is live. Players see each other’s character, but not their own.`)
+        : sees(true, `Round ${S.base + n} is over. ${isLive ? 'Both characters are showing to everyone.' : 'Players have moved on to another round.'}`)),
+      h('div', { class: 'two' }, show(0), show(1)),
       r.rule.trim() && h('div', { class: 'hint' }, h('strong', {}, r.shown ? 'Rule (players can see this): ' : 'Rule (hidden from players): '), r.rule),
       h('div', { class: 'row' },
         on && r.rule.trim() && !r.shown && h('button', { id: 'hint', onclick: () => { r.shown = true; commit(); } }, 'Show the rule as a hint'),
         on && h('button', { id: 'end', onclick: () => { if (confirm('End this round and show both characters?')) { finish(r); commit(); } } }, 'End round and reveal'),
-        !on && h('button', { class: 'go', id: 'next', onclick: () => { let x = next; if (!x) S.rounds.push(x = newRound()); S.cur = x.id; save(); render(); scrollTo(0, 0); } }, 'Set up the next round'))];
+        !on && h('button', { class: 'go', id: 'next', onclick: () => { let x = next; if (!x) S.rounds.push(x = newRound()); S.cur = x.id; save(); render(); scrollTo(0, 0); } }, 'Set up the next round')), hostSwap];
   }
   return h('div', {}, top, h('main', { class: 'stack' }, body));
 }
@@ -506,13 +551,13 @@ function playerView() {
   const st = G.status && h('p', { class: 'err', role: 'status' }, G.status);
   if (!v) return h('main', { class: 'stack' }, h('div', { class: 'panel stack' }, h('h2', {}, 'Joining ' + G.code), st, h('div', {}, out)));
   const seat = v.seat === 1 ? 1 : 0, on = text(o?.name, 20) || 'The other player';
+  const hostName = text(v.host, 20) || 'The host', mePerson = { name: text(v.me.name, 20), score: +v.me.score || 0, on: true, me: true },
+    oPerson = o && { name: on, score: +o.score || 0, on: !!o.on }, list3 = [{ name: hostName, score: +v.hostScore || 0 }, ...(seat ? [oPerson, mePerson] : [mePerson, oPerson])];
   const top = h('header', { class: 'stack' }, h('div', { class: 'row' },
-      h('div', { class: 'seat' }, h('strong', {}, text(v.me.name, 20) + ' (you)'), h('span', { class: 'score' }, String(+v.me.score || 0))),
-      o ? h('div', { class: 'seat' }, h('span', { class: 'dot' + (o.on ? ' on' : '') }), h('strong', {}, on), h('span', { class: 'score' }, String(+o.score || 0)))
-        : h('span', {}, 'Waiting for the other player…'),
-      h('div', { class: 'seat' }, h('strong', {}, (text(v.host, 20) || 'Host') + ' (host)'), h('span', { class: 'score' }, String(+v.hostScore || 0))), out), st);
-  if (!r) return h('div', {}, top, h('main', {}, h('div', { class: 'panel stack' }, h('h2', {}, 'You’re in'),
-    h('p', {}, `${text(v.host, 20) || 'The host'} is choosing your characters. The round will start here by itself.`))));
+      h('div', { class: 'small' }, 'Lobby ', h('strong', {}, G.code)), out), people(list3), st);
+  if (!r) return h('div', {}, top, h('main', { class: 'stack' },
+    h('div', { class: 'state' }, sees(false, `${hostName} is choosing the characters. Neither player can see anything yet. The round will start here by itself.`)),
+    h('div', { class: 'two' }, [0, 1].map(i => h('div', { class: `panel char stack p${i}` }, wearing(i, i === seat ? 'You' : on, backCard()))))));
 
   const key = r.id + (r.mine ? 1 : 0), isNew = r.mine && !flipped.has(key); if (isNew) flipped.add(key);
   const theirs = r.theirs, mine = r.mine, list = G.notes[r.id] ||= [];
@@ -525,13 +570,14 @@ function playerView() {
     h('div', { class: `panel char stack p${1 - seat}` },
       h('p', { class: 'muted' }, `Round ${+r.n}${r.phase === 'done' ? ' is over' : ''}`),
       h('h2', {}, `${on} is ${text(theirs.name, 60) || 'this one'}`),
-      face(theirs, G.imgs[theirs.key]),
+      wearing(1 - seat, on, face(theirs, G.imgs[theirs.key]), theirs.key && text(theirs.name, 60)),
+      sees(true, r.solved[1] || r.phase === 'done' ? 'Everyone can see this now' : `You can see this. ${on} can’t, so don’t give it away!`),
       r.solved[1] && h('p', {}, `${on} got it.`)),
     h('div', { class: 'stack' },
       h('div', { class: `panel char mine p${seat}` },
-        mine ? face(mine, G.imgs[mine.key], isNew ? 'flip' : '') : backCard(),
+        wearing(seat, 'You', mine ? face(mine, G.imgs[mine.key]) : backCard(), '', isNew ? 'flip' : ''),
         h('div', {}, h('h3', {}, mine ? `You ${r.solved[0] ? 'are' : 'were'} ${text(mine.name, 60) || 'this one'}` : 'Your character'),
-          h('p', { class: 'muted' }, mine ? (r.solved[0] ? 'You got it!' : 'Not this time.') : 'Hidden until you guess it. Say your guess out loud.'))),
+          h('p', { class: 'muted' }, mine ? (r.solved[0] ? 'You got it!' : 'Not this time.') : `${on} can see it, you can’t. Ask yes or no questions, then say your guess out loud.`))),
       r.rule && h('div', { class: 'hint' }, h('strong', {}, 'Rule: '), text(r.rule, 400)),
       h('div', { class: 'panel stack' }, h('h3', {}, 'Your notes'),
         h('form', { class: 'stack', onsubmit: e => { e.preventDefault(); add(''); } },
