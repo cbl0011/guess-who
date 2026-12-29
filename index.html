@@ -118,6 +118,8 @@ let screen = 'home', homeErr = '', busy = '', saved = null;
 let peer = null, S = null;           // host
 let G = null;                        // player
 const myName = () => { try { return localStorage.getItem('who-name') || ''; } catch { return ''; } };
+const myTok = () => { let t = ss.get('who-tok'); if (!t) { t = rnd(24); ss.set('who-tok', t); } return t; };
+const dropDrafts = () => idb('readwrite', s => s.delete('drafts-' + myTok())).catch(() => {});
 const keepName = n => { try { localStorage.setItem('who-name', n); } catch {} };
 
 /* ---------- host ---------- */
@@ -138,11 +140,11 @@ function send(c, m) { try { if (c && c.open) c.send(m); } catch {} }
 // Each player is sent only what they may see: their own character is never sent until it is solved.
 function viewFor(i) {
   const o = 1 - i, r = live(), P = S.players;
-  const v = { t: 'view', code: S.code, host: S.name, seat: i, me: { name: P[i].name, score: P[i].score },
+  const v = { t: 'view', code: S.code, host: S.name, hostScore: S.score, seat: i, me: { name: P[i].name, score: P[i].score },
               other: P[o] && { name: P[o].name, score: P[o].score, on: isOn(o) }, round: null };
   if (r) {
     const card = c => ({ name: c.name, key: c.key });
-    v.round = { id: r.id, n: S.rounds.indexOf(r) + 1, phase: r.phase, theirs: card(r.c[o]),
+    v.round = { id: r.id, n: S.base + S.rounds.indexOf(r) + 1, phase: r.phase, theirs: card(r.c[o]),
                 mine: r.solved[i] || r.phase === 'done' ? card(r.c[i]) : null,
                 solved: [r.solved[i], r.solved[o]], wrong: [r.wrong[i], r.wrong[o]],
                 rule: r.shown ? r.rule : '' };
@@ -161,7 +163,7 @@ function push() {
 function commit() { save(); push(); render(); }
 
 function startHost(state, fresh) {
-  S = state; screen = 'host'; busy = 'Opening the lobby…'; ss.set('who-role', { role: 'host' });
+  S = state; S.base ||= 0; S.score ||= 0; screen = 'host'; busy = 'Opening the lobby…'; ss.set('who-role', { role: 'host' });
   openHost(fresh, 0); save(); render();
 }
 function openHost(fresh, tries) {
@@ -177,7 +179,7 @@ function openHost(fresh, tries) {
     if (e.type === 'unavailable-id') {
       p.destroy();
       if (fresh) { S.code = rnd(5); return openHost(true, 0); }
-      if (tries < 15) return void setTimeout(() => S && peer === p && openHost(false, tries + 1), 4000);
+      if (tries < 15) return void setTimeout(() => S && peer === p && openHost(false, tries + 1), tries < 5 ? 1200 : 4000);
       busy = 'This lobby is still open in another tab. Close that one, then refresh here.';
     } else if (e.type === 'browser-incompatible') busy = 'This browser can’t make the connection. Try Chrome, Edge, Firefox or Safari.';
     else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) {
@@ -192,6 +194,7 @@ function accept(c) {
   c.on('data', m => {
     if (!S || !m || typeof m !== 'object') return;
     c.seen = Date.now();
+    if (m.t === 'hostok' && c === handing) return stepDown(c.seat);
     if (m.t !== 'hello' || c.seat >= 0) return;
     const tok = text(m.tok, 40), name = text(m.name, 20).trim() || 'Player';
     if (!tok) return;
@@ -214,9 +217,52 @@ setInterval(() => {
   if (G && G.conn && G.conn.open) { if (now - G.seen > DEAD) lost(G.conn); else send(G.conn, { t: 'beat' }); }
 }, BEAT);
 
+/* Swapping the host. The new host's browser really takes over: it reopens the lobby under the same code and
+   everyone reconnects to it. It gets names and scores only, never the old host's prepared characters. */
+let handing = null;
+const midRound = () => live()?.phase === 'play';
+function makeHost(i) {
+  const c = links[i];
+  if (!c || handing || midRound()) return;
+  if (!confirm(`Make ${S.players[i].name} the host? You’ll take their place as a player. Rounds you’ve prepared stay saved for when you host again.`)) return;
+  if (links[i] !== c) return toast('They just went offline. Try again when they’re back.');
+  handing = c; send(c, { t: 'hostask' });
+  setTimeout(() => { if (handing === c) { handing = null; toast('They didn’t respond, so you’re still the host. Ask them to refresh the page.'); } }, 8000);
+}
+function stepDown(i) {
+  const c = handing; handing = null;
+  if (!c || links[i] !== c || midRound()) return;
+  const { code, name } = S, next = S.players[i], other = links[1 - i], toks = S.players.map(p => p && p.tok);
+  const players = S.players.slice(); players[i] = { tok: myTok(), name, score: S.score };
+  const drafts = S.rounds.filter(r => r.phase === 'draft' && (r.rule || r.c.some(x => x.img || x.name || x.note)));
+  clearTimeout(saveT);
+  idb('readwrite', s => { s.delete('lobby'); return s.put({ code, toks, rounds: drafts }, 'drafts-' + myTok()); }).catch(() => {});
+  send(c, { t: 'host', code, name: next.name, score: next.score, base: S.base + S.rounds.filter(r => r.phase !== 'draft').length, players });
+  send(other, { t: 'moved', name: next.name });
+  for (const x of links) if (x) x.seat = -1;
+  links.fill(null);
+  const p = peer; peer = null; S = null; saved = null; busy = '';
+  setTimeout(() => p.destroy(), 700);          // let the last messages go out first
+  joinLobby(code, name, next.name);
+}
+async function takeOver(m) {
+  const g = G, num = v => Math.max(0, Math.floor(+v) || 0);
+  if (m.code !== g.code || !Array.isArray(m.players) || g.taking) return;
+  g.taking = true;
+  let d = null; try { d = await idb('readonly', s => s.get('drafts-' + g.tok)); } catch {}
+  if (G !== g) return;
+  const players = [0, 1].map(i => { const p = m.players[i]; return p && text(p.tok, 40) ? { tok: text(p.tok, 40), name: text(p.name, 20) || 'Player', score: num(p.score) } : null; });
+  const rounds = d && d.code === g.code && d.rounds.length ? d.rounds : [newRound()];
+  // Prepared characters follow the person they were made for, even if the seats have changed.
+  if (d && rounds === d.rounds && (players[0] && players[0].tok === d.toks[1] || players[1] && players[1].tok === d.toks[0])) rounds.forEach(r => r.c.reverse());
+  const p = peer; peer = null; clearTimeout(g.timer); G = null; if (p) p.destroy();
+  startHost({ code: g.code, name: text(m.name, 20) || g.name, score: num(m.score), base: num(m.base), players, rounds, cur: rounds[0].id, live: null }, false);
+  scrollTo(0, 0); toast('You’re the host now');
+}
+
 function endLobby() {
   if (!confirm('End this lobby? The characters and scores in it will be deleted.')) return;
-  links.forEach(c => send(c, { t: 'ended' })); links.fill(null);
+  dropDrafts(); links.forEach(c => send(c, { t: 'ended' })); links.fill(null);
   clearTimeout(saveT); const p = peer; peer = null; S = null; saved = null; ss.del('who-role');
   setTimeout(() => p && p.destroy(), 800);
   idb('readwrite', s => s.delete('lobby')).catch(() => {});
@@ -260,13 +306,17 @@ addEventListener('paste', e => {
 for (const t of ['dragover', 'drop']) addEventListener(t, e => e.preventDefault());
 
 /* ---------- player ---------- */
-function joinLobby(code, name) {
-  let tok = ss.get('who-tok'); if (!tok) { tok = rnd(24); ss.set('who-tok', tok); }
-  G = { code, name, tok, view: null, imgs: {}, conn: null, seen: 0, status: 'Connecting…', notes: ss.get('who-notes-' + code) || {}, try: 0 };
+function joinLobby(code, name, moving) {   // moving: name of the new host, during a host swap
+  const tok = myTok();
+  G = { moving, code, name, tok, view: null, imgs: {}, conn: null, seen: 0, status: 'Connecting…', notes: ss.get('who-notes-' + code) || {}, try: 0 };
   ss.set('who-role', { role: 'player', code, name });
-  screen = 'player'; dial(); render();
+  screen = 'player';
+  if (moving) { G.status = swapText(); retry(1800); } else dial();
+  render();
 }
+const swapText = () => `${G.moving} is taking over as host…`;
 function leave(msg) {
+  dropDrafts();
   const p = peer; peer = null; if (G) clearTimeout(G.timer); G = null; ss.del('who-role');
   if (p) p.destroy();
   screen = 'home'; homeErr = msg || ''; render();
@@ -277,7 +327,7 @@ function retry(ms) {
 }
 function lost(c) {
   if (!G || G.conn !== c) return;
-  G.conn = null; G.status = 'Connection lost. Reconnecting…'; try { c.close(); } catch {}
+  G.conn = null; G.status = G.moving ? swapText() : 'Connection lost. Reconnecting…'; try { c.close(); } catch {}
   render(); retry(1500);
 }
 function dial() {
@@ -288,7 +338,7 @@ function dial() {
     g.timer = setTimeout(() => {
       if (G !== g || g.conn !== c || g.view && g.status === '') return;
       g.conn = null; try { c.close(); } catch {}
-      if (!g.view && ++g.try >= 2) return leave('Couldn’t connect to the host. A strict network (school, work or VPN) may be blocking it. Try another network.');
+      if (!g.view && !g.moving && ++g.try >= 2) return leave('Couldn’t connect to the host. A strict network (school, work or VPN) may be blocking it. Try another network.');
       dial();
     }, 15000);
     c.on('open', () => { if (g.conn === c) { g.seen = Date.now(); send(c, { t: 'hello', tok: g.tok, name: g.name }); } });
@@ -303,6 +353,7 @@ function dial() {
     if (peer !== p || G !== g) return;
     if (e.type === 'peer-unavailable') {
       g.conn = null;
+      if (g.moving) { g.status = swapText(); render(); return retry(1500); }
       if (!g.view) return leave(`There’s no open lobby with the code ${g.code}. Check it with your host.`);
       g.status = 'The host is offline. Waiting for them to come back…'; render(); return retry(4000);
     }
@@ -317,11 +368,14 @@ function hear(m) {
   if (m.t === 'full') return leave('That lobby already has two players.');
   if (m.t === 'removed') return leave('The host removed you from the lobby.');
   if (m.t === 'ended') return leave('The host ended the lobby.');
+  if (m.t === 'hostask') return send(G.conn, { t: 'hostok' });
+  if (m.t === 'host') return void takeOver(m);
+  if (m.t === 'moved') { G.moving = text(m.name, 20) || 'The other player'; G.status = swapText(); return render(); }
   if (m.t === 'img' && okImg(m.data)) { G.imgs[text(m.key, 20)] = m.data; return render(); }
   if (m.t !== 'view') return;
   clearTimeout(G.timer);
   const was = G.view?.round, now = m.round;
-  G.view = m; G.status = '';
+  G.view = m; G.status = ''; G.moving = '';
   if (now && was && was.id === now.id) {
     const o = text(m.other?.name, 20) || 'The other player';
     if (now.wrong[0] > was.wrong[0]) toast('Not your character. Keep asking!');
@@ -349,7 +403,7 @@ function homeView() {
     h('button', { class: code ? '' : 'go', id: 'create', type: 'button', onclick: () => {
       const n = name(); if (!n) return;
       if (saved && !confirm('Start a new lobby? Your last one will be replaced.')) return;
-      const r = newRound(); startHost({ code: rnd(5), name: n, players: [null, null], rounds: [r], cur: r.id, live: null }, true);
+      const r = newRound(); startHost({ code: rnd(5), name: n, players: [null, null], rounds: [r], cur: r.id, live: null, base: 0, score: 0 }, true);
     } }, 'Create a lobby and host'),
     saved && h('button', { type: 'button', id: 'resume', onclick: () => startHost(saved, false) }, `Reopen your lobby ${saved.code}`));
   const join = h('form', { class: 'stack', onsubmit: e => {
@@ -379,16 +433,18 @@ function hostView() {
   const top = h('header', { class: 'stack' },
     h('div', { class: 'row' },
       h('div', {}, h('div', { class: 'small' }, 'Lobby code'), h('div', { class: 'code' }, S.code)),
+      h('div', { class: 'seat' }, h('strong', {}, S.name + ' (you, hosting)'), h('span', { class: 'score', title: 'Points' }, String(S.score))),
       h('button', { onclick: async () => { try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch { prompt('Copy this link:', url); } } }, 'Copy invite link'),
       h('button', { class: 'link push', onclick: endLobby }, 'End lobby')),
     busy && h('p', { class: 'err', role: 'status' }, busy),
     h('div', { class: 'two' }, S.players.map((p, i) => h('div', { class: 'seat' },
       h('span', { class: 'dot' + (isOn(i) ? ' on' : '') }),
       p ? [h('strong', {}, p.name), h('span', { class: 'muted small' }, isOn(i) ? '' : 'offline'),
-           h('span', { class: 'score push', title: 'Points' }, String(p.score)), h('button', { class: 'link small', 'aria-label': 'Remove ' + p.name, onclick: () => kick(i) }, 'Remove')]
+           h('span', { class: 'score push', title: 'Points' }, String(p.score)), !midRound() && isOn(i) && h('button', { class: 'link small', id: 'mkhost' + i, onclick: () => makeHost(i) }, 'Make host'),
+           h('button', { class: 'link small', 'aria-label': 'Remove ' + p.name, onclick: () => kick(i) }, 'Remove')]
         : h('span', { class: 'muted' }, `Waiting for player ${i + 1}…`)))),
     h('div', { class: 'tabs' }, S.rounds.map((x, i) => h('button', { 'aria-pressed': String(x === r), onclick: () => { S.cur = x.id; save(); render(); } },
-      `Round ${i + 1}${x.phase === 'play' ? ' · live' : x.phase === 'done' ? ' · done' : ''}`)),
+      `Round ${S.base + i + 1}${x.phase === 'play' ? ' · live' : x.phase === 'done' ? ' · done' : ''}`)),
       h('button', { id: 'addround', onclick: () => { const x = newRound(); S.rounds.push(x); S.cur = x.id; save(); render(); } }, '+ Add round')));
 
   let body;
@@ -411,7 +467,7 @@ function hostView() {
       : !r.c.every(c => c.img || c.name.trim()) ? 'Give each player a name or a picture.' : '';
     const go = h('button', { class: 'go', id: 'start', onclick: () => {
       if (why()) return; r.phase = 'play'; r.shown = r.show === 'start' && !!r.rule.trim(); S.live = r.id; commit(); scrollTo(0, 0);
-    } }, `Start round ${n}`), msg = h('span', { class: 'small' });
+    } }, `Start round ${S.base + n}`), msg = h('span', { class: 'small' });
     const ready = () => { go.disabled = !!why(); msg.textContent = why(); }; ready();
     body = [h('div', { class: 'two' }, edit(0), edit(1)),
       h('div', { class: 'panel stack' },
@@ -453,7 +509,8 @@ function playerView() {
   const top = h('header', { class: 'stack' }, h('div', { class: 'row' },
       h('div', { class: 'seat' }, h('strong', {}, text(v.me.name, 20) + ' (you)'), h('span', { class: 'score' }, String(+v.me.score || 0))),
       o ? h('div', { class: 'seat' }, h('span', { class: 'dot' + (o.on ? ' on' : '') }), h('strong', {}, on), h('span', { class: 'score' }, String(+o.score || 0)))
-        : h('span', {}, 'Waiting for the other player…'), out), st);
+        : h('span', {}, 'Waiting for the other player…'),
+      h('div', { class: 'seat' }, h('strong', {}, (text(v.host, 20) || 'Host') + ' (host)'), h('span', { class: 'score' }, String(+v.hostScore || 0))), out), st);
   if (!r) return h('div', {}, top, h('main', {}, h('div', { class: 'panel stack' }, h('h2', {}, 'You’re in'),
     h('p', {}, `${text(v.host, 20) || 'The host'} is choosing your characters. The round will start here by itself.`))));
 
