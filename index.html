@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Who am I?</title>
+<meta name="description" content="A three-person guessing game: one host, two players, and characters you make up yourselves.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23ee4b2b'/><text x='16' y='24' font-size='23' font-weight='900' font-family='Arial' text-anchor='middle' fill='white'>?</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--bg:#ffcf33;--ink:#1d1a26;--soft:#5b5666;--card:#fff;--line:#d9d5df;--red:#d93a1c;--blue:#2350d8;--ok:#137a43}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.1;font-weight:900;overflow-wrap:anywhere}
+h1{font-size:clamp(40px,9vw,68px)}h2{font-size:24px}h3{font-size:18px}
+main,header{max-width:1120px;margin:auto;padding:16px}
+button,input,textarea,select{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 18px;border:2px solid var(--ink);border-radius:12px;background:#fff;font-weight:700;cursor:pointer}
+button:hover:not(:disabled){background:#fff3c4}button:disabled{opacity:.45;cursor:not-allowed}
+button.go{background:var(--red);color:#fff}button.go:hover:not(:disabled){background:#b92d12}
+button.ok{background:var(--ok);color:#fff}button.ok:hover:not(:disabled){background:#0d6035}
+button.link{border:0;background:none;padding:4px 8px;text-decoration:underline;font-weight:500}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input,textarea,select{width:100%;min-height:44px;padding:9px 12px;border:2px solid var(--ink);border-radius:10px;background:#fff}
+textarea{resize:vertical;min-height:72px}
+label{display:block;font-weight:500}label>*{margin-top:4px;font-weight:400}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.push{margin-left:auto}
+.stack{display:grid;gap:14px}
+.panel{background:var(--card);border-radius:18px;padding:18px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.muted{color:var(--soft)}.small{font-size:14px}
+.home{display:grid;grid-template-columns:1.1fr 1fr;gap:32px;align-items:center;min-height:90vh}
+.home svg{width:100%;height:auto;display:block}
+.code{font-weight:900;font-size:26px;letter-spacing:.08em}
+.seat{display:flex;gap:10px;align-items:center;background:#fff;border-radius:12px;padding:8px 12px}
+.dot{width:12px;height:12px;border-radius:50%;background:#aaa;flex:none}.dot.on{background:var(--ok)}
+.score{font-weight:900;font-size:22px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:4px}.tabs button{flex:none}
+.tabs button[aria-pressed=true]{background:var(--ink);color:#fff}
+.face{border-radius:14px;overflow:hidden;background:#ece8f3;display:grid;place-items:center;width:100%;aspect-ratio:1;text-align:center}
+.face img{width:100%;height:100%;object-fit:contain;display:block}
+.face .big{font-size:clamp(28px,6vw,52px);font-weight:900;line-height:1.1;padding:16px;overflow-wrap:anywhere}
+.p0{--c:var(--red)}.p1{--c:var(--blue)}
+.char{border-top:10px solid var(--c,var(--ink))}
+.back{background:var(--c);color:#fff}.back .big{font-size:120px}
+.drop{border:3px dashed var(--soft);cursor:pointer;min-height:0;padding:0;background:#f6f4fa;font-weight:500}
+.drop.over,.drop:hover{border-color:var(--c);background:#fff}
+.play{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+.mine{display:grid;grid-template-columns:130px 1fr;gap:16px;align-items:center}.mine .back .big{font-size:72px}
+.flip{animation:flip .6s ease-out}@keyframes flip{from{transform:rotateY(90deg)}}
+.hint{background:var(--ink);color:#fff;border-radius:14px;padding:14px 18px;overflow-wrap:anywhere}
+.notes{list-style:none;margin:0;padding:0}.notes li{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
+.notes span{flex:1;overflow-wrap:anywhere}.notes button{min-width:64px;padding:4px 10px;border-width:1px}
+.tag-Yes{background:var(--ok);color:#fff}.tag-No{background:var(--red);color:#fff}
+.notes .tag-Yes:hover,.notes .tag-No:hover{color:var(--ink)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:12px 20px;max-width:90vw;font-weight:500;z-index:9}
+#toast:empty{display:none}
+.err{color:#a32106;font-weight:500}
+@media(max-width:760px){.home,.play,.two{grid-template-columns:minmax(0,1fr)}.home{min-height:0}.home svg{max-width:340px;margin:auto}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" role="status"></div>
+<noscript>This game needs JavaScript.</noscript>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>
+<script>
+{
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('');
+const text = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+const okImg = v => typeof v === 'string' && v.length < 3e6 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v);
+const ss = { get(k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } },
+             set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch {} },
+             del(k) { try { sessionStorage.removeItem(k); } catch {} } };
+// Build an element. Text always goes in as text, never as HTML.
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'value') e.value = v;
+    else if (k === 'class') e.className = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false));
+  return e;
+}
+let toastT;
+function toast(m) { $('toast').textContent = m; clearTimeout(toastT); toastT = setTimeout(() => $('toast').textContent = '', 3500); }
+
+// The host's lobby (with pictures) is kept in this browser so a refresh doesn't lose it.
+const idb = (mode, fn) => new Promise((res, rej) => {
+  const o = indexedDB.open('who-am-i', 1);
+  o.onupgradeneeded = () => o.result.createObjectStore('kv');
+  o.onerror = () => rej(o.error);
+  o.onsuccess = () => {
+    const t = o.result.transaction('kv', mode), r = fn(t.objectStore('kv'));
+    t.oncomplete = () => { o.result.close(); res(r.result); };
+    t.onerror = t.onabort = () => { o.result.close(); rej(t.error); };
+  };
+});
+
+/* ---------- network ---------- */
+const PREFIX = 'who-am-i-3p-';
+const q = new URLSearchParams(location.search);
+// Local testing only: ?peer=9000 uses a connection server on this machine.
+const peerOpts = ['localhost', '127.0.0.1'].includes(location.hostname) && q.get('peer')
+  ? { host: '127.0.0.1', port: +q.get('peer'), path: '/', config: { iceServers: [] } } : undefined;
+const newPeer = id => id ? new Peer(id, peerOpts) : new Peer(peerOpts);
+const DEAD = 25000, BEAT = 5000;
+
+/* ---------- state ---------- */
+let screen = 'home', homeErr = '', busy = '', saved = null;
+let peer = null, S = null;           // host
+let G = null;                        // player
+const myName = () => { try { return localStorage.getItem('who-name') || ''; } catch { return ''; } };
+const keepName = n => { try { localStorage.setItem('who-name', n); } catch {} };
+
+/* ---------- host ---------- */
+const blankChar = () => ({ name: '', img: '', key: '', note: '' });
+const newRound = () => ({ id: rnd(10), c: [blankChar(), blankChar()], rule: '', show: 'later', shown: false,
+                          phase: 'draft', solved: [false, false], wrong: [0, 0] });
+const live = () => S.rounds.find(r => r.id === S.live);
+const links = [null, null];          // open connections, by seat
+const isOn = i => !!links[i];
+
+let saveT;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => S && idb('readwrite', s => s.put({ ...S, at: Date.now() }, 'lobby')).catch(() => {}), 300);
+}
+function send(c, m) { try { if (c && c.open) c.send(m); } catch {} }
+
+// Each player is sent only what they may see: their own character is never sent until it is solved.
+function viewFor(i) {
+  const o = 1 - i, r = live(), P = S.players;
+  const v = { t: 'view', code: S.code, host: S.name, seat: i, me: { name: P[i].name, score: P[i].score },
+              other: P[o] && { name: P[o].name, score: P[o].score, on: isOn(o) }, round: null };
+  if (r) {
+    const card = c => ({ name: c.name, key: c.key });
+    v.round = { id: r.id, n: S.rounds.indexOf(r) + 1, phase: r.phase, theirs: card(r.c[o]),
+                mine: r.solved[i] || r.phase === 'done' ? card(r.c[i]) : null,
+                solved: [r.solved[i], r.solved[o]], wrong: [r.wrong[i], r.wrong[o]],
+                rule: r.shown ? r.rule : '' };
+  }
+  return v;
+}
+function push() {
+  links.forEach((c, i) => {
+    if (!c || !S.players[i]) return;
+    const v = viewFor(i), r = live();
+    if (r) for (const [card, ch] of [[v.round.theirs, r.c[1 - i]], [v.round.mine, r.c[i]]])
+      if (card && ch.key && !c.sentKeys.has(ch.key)) { c.sentKeys.add(ch.key); send(c, { t: 'img', key: ch.key, data: ch.img }); }
+    send(c, v);
+  });
+}
+function commit() { save(); push(); render(); }
+
+function startHost(state, fresh) {
+  S = state; screen = 'host'; busy = 'Opening the lobby…'; ss.set('who-role', { role: 'host' });
+  openHost(fresh, 0); save(); render();
+}
+function openHost(fresh, tries) {
+  const p = peer = newPeer(PREFIX + S.code);
+  p.on('open', () => { if (peer === p) { busy = ''; render(); } });
+  p.on('connection', c => peer === p ? accept(c) : c.close());
+  p.on('disconnected', () => {
+    if (peer !== p || p.destroyed) return;
+    setTimeout(() => { if (peer === p && !p.destroyed && p.disconnected) p.reconnect(); }, 3000);
+  });
+  p.on('error', e => {
+    if (peer !== p || !S) return;
+    if (e.type === 'unavailable-id') {
+      p.destroy();
+      if (fresh) { S.code = rnd(5); return openHost(true, 0); }
+      if (tries < 15) return void setTimeout(() => S && peer === p && openHost(false, tries + 1), 4000);
+      busy = 'This lobby is still open in another tab. Close that one, then refresh here.';
+    } else if (e.type === 'browser-incompatible') busy = 'This browser can’t make the connection. Try Chrome, Edge, Firefox or Safari.';
+    else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) {
+      busy = 'Can’t reach the connection service. Trying again…';
+      if (p.destroyed) setTimeout(() => S && peer === p && openHost(false, 0), 4000);
+    } else return;
+    render();
+  });
+}
+function accept(c) {
+  c.sentKeys = new Set(); c.seen = Date.now(); c.seat = -1;
+  c.on('data', m => {
+    if (!S || !m || typeof m !== 'object') return;
+    c.seen = Date.now();
+    if (m.t !== 'hello' || c.seat >= 0) return;
+    const tok = text(m.tok, 40), name = text(m.name, 20).trim() || 'Player';
+    if (!tok) return;
+    let i = S.players.findIndex(p => p && p.tok === tok);
+    if (i < 0) i = S.players.findIndex((p, j) => p && !isOn(j) && p.name.toLowerCase() === name.toLowerCase());
+    if (i < 0) i = S.players.findIndex(p => !p);
+    if (i < 0) { send(c, { t: 'full' }); return void setTimeout(() => c.close(), 800); }
+    if (S.players[i]) S.players[i].tok = tok; else S.players[i] = { tok, name, score: 0 };
+    const old = links[i]; c.seat = i; links[i] = c;
+    if (old && old !== c) { old.seat = -1; old.close(); }
+    toast(S.players[i].name + ' joined'); commit();
+  });
+  const gone = () => { if (c.seat >= 0 && links[c.seat] === c) { links[c.seat] = null; c.seat = -1; if (S) { push(); render(); } } };
+  c.on('close', gone); c.on('error', gone);
+  c.drop = () => { gone(); c.close(); };
+}
+setInterval(() => {
+  const now = Date.now();
+  if (S) links.forEach(c => { if (!c) return; if (now - c.seen > DEAD) c.drop(); else send(c, { t: 'beat' }); });
+  if (G && G.conn && G.conn.open) { if (now - G.seen > DEAD) lost(G.conn); else send(G.conn, { t: 'beat' }); }
+}, BEAT);
+
+function endLobby() {
+  if (!confirm('End this lobby? The characters and scores in it will be deleted.')) return;
+  links.forEach(c => send(c, { t: 'ended' })); links.fill(null);
+  clearTimeout(saveT); const p = peer; peer = null; S = null; saved = null; ss.del('who-role');
+  setTimeout(() => p && p.destroy(), 800);
+  idb('readwrite', s => s.delete('lobby')).catch(() => {});
+  screen = 'home'; busy = ''; render();
+}
+function kick(i) {
+  if (!confirm(`Remove ${S.players[i].name}? Their score goes too, and someone else can take the spot.`)) return;
+  const c = links[i]; links[i] = null; S.players[i] = null;
+  if (c) { c.seat = -1; send(c, { t: 'removed' }); setTimeout(() => c.close(), 800); }
+  commit();
+}
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = url; await im.decode();
+    const k = Math.min(1, 720 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, im.naturalWidth * k); c.height = Math.max(1, im.naturalHeight * k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .84);
+  } finally { URL.revokeObjectURL(url); }
+}
+async function setPic(ch, file) {
+  if (!file) return;
+  try {
+    const d = await shrink(file); if (!okImg(d)) throw 0;
+    ch.img = d; ch.key = rnd(12); save(); render();
+  } catch { toast('That file couldn’t be opened as a picture. Try a JPG or PNG.'); }
+}
+let lastCard = 0;
+addEventListener('paste', e => {
+  if (screen !== 'host') return;
+  const r = S.rounds.find(r => r.id === S.cur); if (!r || r.phase !== 'draft') return;
+  const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+  if (!f) return;
+  e.preventDefault();
+  // Paste goes to the card last used, or to the empty one.
+  setPic(r.c[!r.c[lastCard].img ? lastCard : !r.c[1 - lastCard].img ? 1 - lastCard : lastCard], f);
+});
+for (const t of ['dragover', 'drop']) addEventListener(t, e => e.preventDefault());
+
+/* ---------- player ---------- */
+function joinLobby(code, name) {
+  let tok = ss.get('who-tok'); if (!tok) { tok = rnd(24); ss.set('who-tok', tok); }
+  G = { code, name, tok, view: null, imgs: {}, conn: null, seen: 0, status: 'Connecting…', notes: ss.get('who-notes-' + code) || {}, try: 0 };
+  ss.set('who-role', { role: 'player', code, name });
+  screen = 'player'; dial(); render();
+}
+function leave(msg) {
+  const p = peer; peer = null; if (G) clearTimeout(G.timer); G = null; ss.del('who-role');
+  if (p) p.destroy();
+  screen = 'home'; homeErr = msg || ''; render();
+}
+function retry(ms) {
+  if (!G) return; clearTimeout(G.timer);
+  const g = G; g.timer = setTimeout(() => G === g && dial(), ms);
+}
+function lost(c) {
+  if (!G || G.conn !== c) return;
+  G.conn = null; G.status = 'Connection lost. Reconnecting…'; try { c.close(); } catch {}
+  render(); retry(1500);
+}
+function dial() {
+  const g = G, go = () => {
+    if (G !== g) return;
+    const c = g.conn = peer.connect(PREFIX + g.code, { reliable: true });
+    clearTimeout(g.timer);
+    g.timer = setTimeout(() => {
+      if (G !== g || g.conn !== c || g.view && g.status === '') return;
+      g.conn = null; try { c.close(); } catch {}
+      if (!g.view && ++g.try >= 2) return leave('Couldn’t connect to the host. A strict network (school, work or VPN) may be blocking it. Try another network.');
+      dial();
+    }, 15000);
+    c.on('open', () => { if (g.conn === c) { g.seen = Date.now(); send(c, { t: 'hello', tok: g.tok, name: g.name }); } });
+    c.on('data', m => G === g && g.conn === c && hear(m));
+    c.on('close', () => lost(c)); c.on('error', () => lost(c));
+  };
+  if (peer && !peer.destroyed && peer.open) return go();
+  if (peer) peer.destroy();
+  const p = peer = newPeer();
+  p.on('open', () => peer === p && go());
+  p.on('error', e => {
+    if (peer !== p || G !== g) return;
+    if (e.type === 'peer-unavailable') {
+      g.conn = null;
+      if (!g.view) return leave(`There’s no open lobby with the code ${g.code}. Check it with your host.`);
+      g.status = 'The host is offline. Waiting for them to come back…'; render(); return retry(4000);
+    }
+    if (e.type === 'browser-incompatible') return leave('This browser can’t make the connection. Try Chrome, Edge, Firefox or Safari.');
+    if (g.conn && g.conn.open) return;     // the game itself is still connected
+    g.status = 'Can’t reach the connection service. Trying again…'; render(); retry(4000);
+  });
+}
+function hear(m) {
+  if (!m || typeof m !== 'object') return;
+  G.seen = Date.now();
+  if (m.t === 'full') return leave('That lobby already has two players.');
+  if (m.t === 'removed') return leave('The host removed you from the lobby.');
+  if (m.t === 'ended') return leave('The host ended the lobby.');
+  if (m.t === 'img' && okImg(m.data)) { G.imgs[text(m.key, 20)] = m.data; return render(); }
+  if (m.t !== 'view') return;
+  clearTimeout(G.timer);
+  const was = G.view?.round, now = m.round;
+  G.view = m; G.status = '';
+  if (now && was && was.id === now.id) {
+    const o = text(m.other?.name, 20) || 'The other player';
+    if (now.wrong[0] > was.wrong[0]) toast('Not your character. Keep asking!');
+    if (now.wrong[1] > was.wrong[1]) toast(o + ' guessed wrong');
+    if (now.solved[0] && !was.solved[0]) toast('You got it!');
+    if (now.solved[1] && !was.solved[1]) toast(o + ' got it!');
+  }
+  render();
+}
+function saveNotes() { ss.set('who-notes-' + G.code, G.notes); render(); }
+
+/* ---------- drawing ---------- */
+let flipped = new Set();
+function face(c, img, cls) {
+  return h('div', { class: 'face ' + (cls || '') },
+    img ? h('img', { src: img, alt: c.name || 'Character picture' }) : h('div', { class: 'big' }, c.name || (c.key ? 'Loading picture…' : '')));
+}
+const backCard = () => h('div', { class: 'face back', role: 'img', 'aria-label': 'Hidden character' }, h('div', { class: 'big' }, '?'));
+
+function homeView() {
+  const hash = location.hash.slice(1).toUpperCase();
+  const code = /^[A-Z0-9]{5}$/.test(hash) ? hash : '';
+  const name = () => { const n = $('name').value.trim(); if (!n) { homeErr = 'Type your name first.'; render(); $('name').focus(); return ''; } keepName(n); homeErr = ''; return n; };
+  const create = h('div', { class: 'stack' },
+    h('button', { class: code ? '' : 'go', id: 'create', type: 'button', onclick: () => {
+      const n = name(); if (!n) return;
+      if (saved && !confirm('Start a new lobby? Your last one will be replaced.')) return;
+      const r = newRound(); startHost({ code: rnd(5), name: n, players: [null, null], rounds: [r], cur: r.id, live: null }, true);
+    } }, 'Create a lobby and host'),
+    saved && h('button', { type: 'button', id: 'resume', onclick: () => startHost(saved, false) }, `Reopen your lobby ${saved.code}`));
+  const join = h('form', { class: 'stack', onsubmit: e => {
+    e.preventDefault(); const c = $('code').value.trim().toUpperCase(), n = name(); if (!n) return;
+    if (!/^[A-Z0-9]{5}$/.test(c)) { homeErr = 'The lobby code is 5 letters and numbers.'; return render(); }
+    joinLobby(c, n);
+  } },
+    h('label', {}, 'Lobby code', h('input', { id: 'code', value: code, maxlength: 5, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'From your host' })),
+    h('button', { class: code ? 'go' : '', id: 'join' }, 'Join as a player'));
+  const art = h('div', { 'aria-hidden': 'true' });
+  // Fixed drawing, no outside data in it.
+  const kid = (x, skin, hair, shirt, card, look) => `<g transform="translate(${x} 0)"><path d="M20 330q0-95 90-95t90 95z" fill="${shirt}"/><rect x="88" y="196" width="44" height="54" rx="20" fill="${skin}"/><path d="M88 222q22 22 44 0v10q-22 20-44 0z" opacity=".15"/><ellipse cx="110" cy="138" rx="66" ry="76" fill="${skin}"/><path d="M42 138q-10-92 68-92t68 92q-8-40-28-52-40 12-80 0-20 12-28 52z" fill="${hair}"/><circle cx="${86 + look}" cy="150" r="7"/><circle cx="${134 + look}" cy="150" r="7"/><path d="M${90 + look / 2} 178q20 18 40 0" fill="none" stroke="#1d1a26" stroke-width="6" stroke-linecap="round"/><g transform="rotate(${look > 0 ? -5 : 5} 110 80)"><rect x="66" y="28" width="88" height="98" rx="8" fill="#1d1a26" opacity=".18" transform="translate(4 5)"/><rect x="66" y="28" width="88" height="98" rx="8" fill="#fff"/><rect x="66" y="28" width="88" height="14" rx="6" fill="${card}"/><text x="110" y="107" text-anchor="middle" font-size="70" font-weight="900" font-family="Rubik,sans-serif" fill="${card}">?</text></g></g>`;
+  art.innerHTML = `<svg viewBox="0 0 460 330">${kid(10, '#c98455', '#2b1a14', '#d93a1c', '#d93a1c', 9)}${kid(230, '#f3c39c', '#8a3f16', '#2350d8', '#2350d8', -9)}</svg>`;
+  return h('main', { class: 'home' },
+    h('div', { class: 'stack' }, h('h1', {}, 'Who am I?'),
+      h('p', { style: 'max-width:46ch' }, 'One host, two players. The host gives each player a secret character. You see your friend’s, but not your own, so ask yes or no questions until you get it.'), art),
+    h('div', { class: 'panel stack' },
+      h('label', {}, 'Your name', h('input', { id: 'name', value: myName(), maxlength: 20, autocomplete: 'nickname' })),
+      homeErr && h('p', { class: 'err', role: 'alert' }, homeErr),
+      code ? [join, h('p', { class: 'muted' }, 'Or start your own:'), create] : [create, h('p', { class: 'muted' }, 'Or join a friend’s lobby:'), join]));
+}
+
+function hostView() {
+  const url = location.origin + location.pathname + location.search + '#' + S.code;
+  const lv = live(), r = S.rounds.find(x => x.id === S.cur) || S.rounds[0], n = S.rounds.indexOf(r) + 1;
+  const pn = i => S.players[i]?.name || `Player ${i + 1}`;
+  const top = h('header', { class: 'stack' },
+    h('div', { class: 'row' },
+      h('div', {}, h('div', { class: 'small' }, 'Lobby code'), h('div', { class: 'code' }, S.code)),
+      h('button', { onclick: async () => { try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch { prompt('Copy this link:', url); } } }, 'Copy invite link'),
+      h('button', { class: 'link push', onclick: endLobby }, 'End lobby')),
+    busy && h('p', { class: 'err', role: 'status' }, busy),
+    h('div', { class: 'two' }, S.players.map((p, i) => h('div', { class: 'seat' },
+      h('span', { class: 'dot' + (isOn(i) ? ' on' : '') }),
+      p ? [h('strong', {}, p.name), h('span', { class: 'muted small' }, isOn(i) ? '' : 'offline'),
+           h('span', { class: 'score push', title: 'Points' }, String(p.score)), h('button', { class: 'link small', 'aria-label': 'Remove ' + p.name, onclick: () => kick(i) }, 'Remove')]
+        : h('span', { class: 'muted' }, `Waiting for player ${i + 1}…`)))),
+    h('div', { class: 'tabs' }, S.rounds.map((x, i) => h('button', { 'aria-pressed': String(x === r), onclick: () => { S.cur = x.id; save(); render(); } },
+      `Round ${i + 1}${x.phase === 'play' ? ' · live' : x.phase === 'done' ? ' · done' : ''}`)),
+      h('button', { id: 'addround', onclick: () => { const x = newRound(); S.rounds.push(x); S.cur = x.id; save(); render(); } }, '+ Add round')));
+
+  let body;
+  if (r.phase === 'draft') {
+    const edit = i => {
+      const c = r.c[i], file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: e => setPic(c, e.target.files[0]) });
+      const pick = h('button', { id: 'pic' + i, class: 'face drop', type: 'button',
+        onclick: () => { lastCard = i; file.click(); },
+        ondragover: () => pick.classList.add('over'), ondragleave: () => pick.classList.remove('over'),
+        ondrop: e => { lastCard = i; setPic(c, e.dataTransfer.files[0]); } },
+        c.img ? h('img', { src: c.img, alt: 'Chosen picture' }) : h('span', { style: 'padding:16px' }, 'Choose a picture, or drop or paste one here'));
+      return h('div', { class: `panel char stack p${i}`, onfocusin: () => lastCard = i },
+        h('h2', {}, `${pn(i)}’s character`), pick, file,
+        c.img && h('button', { class: 'link', onclick: () => { c.img = c.key = ''; save(); render(); } }, 'Remove picture'),
+        h('label', {}, 'Name', h('input', { id: 'cname' + i, value: c.name, maxlength: 60, oninput: e => { c.name = e.target.value; save(); ready(); } })),
+        h('label', {}, 'Host note (only you see this)', h('textarea', { id: 'cnote' + i, maxlength: 400, value: c.note, oninput: e => { c.note = e.target.value; save(); } })));
+    };
+    const why = () => !S.players[0] || !S.players[1] ? 'Both players need to join before you can start.'
+      : lv && lv.phase === 'play' ? 'Finish the live round first.'
+      : !r.c.every(c => c.img || c.name.trim()) ? 'Give each player a name or a picture.' : '';
+    const go = h('button', { class: 'go', id: 'start', onclick: () => {
+      if (why()) return; r.phase = 'play'; r.shown = r.show === 'start' && !!r.rule.trim(); S.live = r.id; commit(); scrollTo(0, 0);
+    } }, `Start round ${n}`), msg = h('span', { class: 'small' });
+    const ready = () => { go.disabled = !!why(); msg.textContent = why(); }; ready();
+    body = [h('div', { class: 'two' }, edit(0), edit(1)),
+      h('div', { class: 'panel stack' },
+        h('label', {}, 'Rule or link between them', h('textarea', { id: 'rule', maxlength: 400, value: r.rule, placeholder: 'Example: they share a first name, but people don’t usually call them by it', oninput: e => { r.rule = e.target.value; save(); } })),
+        h('label', {}, 'When do players see the rule?', h('select', { id: 'show', value: r.show, onchange: e => { r.show = e.target.value; save(); } },
+          [['start', 'From the start'], ['later', 'When I reveal it as a hint'], ['never', 'Never, it’s just for me']].map(([v, t]) => h('option', { value: v, selected: v === r.show }, t))))),
+      h('div', { class: 'row' }, go, msg,
+        h('button', { class: 'push', onclick: () => { r.c.reverse(); save(); render(); } }, 'Swap characters'),
+        S.rounds.length > 1 && h('button', { class: 'link', onclick: () => { if (!confirm('Delete this round?')) return; S.rounds.splice(n - 1, 1); S.cur = S.rounds[Math.max(0, n - 2)].id; commit(); } }, 'Delete round'))];
+  } else {
+    const on = r.phase === 'play', isLive = lv === r;
+    const show = i => { const c = r.c[i], P = S.players[i];
+      return h('div', { class: `panel char stack p${i}` },
+        h('h2', {}, `${pn(i)} is ${c.name || 'this one'}`), face(c, c.img),
+        c.note && h('p', { class: 'muted' }, 'Note: ' + c.note),
+        h('p', {}, r.solved[i] ? 'Solved' : on ? 'Still guessing' : 'Not solved', ` · ${r.wrong[i]} wrong ${r.wrong[i] === 1 ? 'guess' : 'guesses'}`),
+        isLive && h('div', { class: 'row' }, r.solved[i]
+          ? h('button', { onclick: () => { r.solved[i] = false; r.phase = 'play'; if (P) P.score = Math.max(0, P.score - 1); commit(); } }, 'Undo')
+          : on && [h('button', { class: 'ok', id: 'right' + i, onclick: () => { r.solved[i] = true; if (P) P.score++; if (r.solved[0] && r.solved[1]) finish(r); commit(); } }, 'Got it right'),
+                   h('button', { id: 'wrong' + i, onclick: () => { r.wrong[i]++; commit(); } }, 'Wrong guess')])); };
+    const next = S.rounds.find((x, i) => i > n - 1 && x.phase === 'draft') || S.rounds.find(x => x.phase === 'draft');
+    body = [h('div', { class: 'two' }, show(0), show(1)),
+      r.rule.trim() && h('div', { class: 'hint' }, h('strong', {}, r.shown ? 'Rule (players can see this): ' : 'Rule (hidden from players): '), r.rule),
+      h('div', { class: 'row' },
+        on && r.rule.trim() && !r.shown && h('button', { id: 'hint', onclick: () => { r.shown = true; commit(); } }, 'Show the rule as a hint'),
+        on && h('button', { id: 'end', onclick: () => { if (confirm('End this round and show both characters?')) { finish(r); commit(); } } }, 'End round and reveal'),
+        !on && h('button', { class: 'go', id: 'next', onclick: () => { let x = next; if (!x) S.rounds.push(x = newRound()); S.cur = x.id; save(); render(); scrollTo(0, 0); } }, 'Set up the next round'))];
+  }
+  return h('div', {}, top, h('main', { class: 'stack' }, body));
+}
+function finish(r) { r.phase = 'done'; if (r.show !== 'never' && r.rule.trim()) r.shown = true; }
+
+function playerView() {
+  const v = G.view, r = v?.round, o = v?.other;
+  const out = h('button', { class: 'link push', onclick: () => confirm('Leave this lobby?') && leave() }, 'Leave');
+  const st = G.status && h('p', { class: 'err', role: 'status' }, G.status);
+  if (!v) return h('main', { class: 'stack' }, h('div', { class: 'panel stack' }, h('h2', {}, 'Joining ' + G.code), st, h('div', {}, out)));
+  const seat = v.seat === 1 ? 1 : 0, on = text(o?.name, 20) || 'The other player';
+  const top = h('header', { class: 'stack' }, h('div', { class: 'row' },
+      h('div', { class: 'seat' }, h('strong', {}, text(v.me.name, 20) + ' (you)'), h('span', { class: 'score' }, String(+v.me.score || 0))),
+      o ? h('div', { class: 'seat' }, h('span', { class: 'dot' + (o.on ? ' on' : '') }), h('strong', {}, on), h('span', { class: 'score' }, String(+o.score || 0)))
+        : h('span', {}, 'Waiting for the other player…'), out), st);
+  if (!r) return h('div', {}, top, h('main', {}, h('div', { class: 'panel stack' }, h('h2', {}, 'You’re in'),
+    h('p', {}, `${text(v.host, 20) || 'The host'} is choosing your characters. The round will start here by itself.`))));
+
+  const key = r.id + (r.mine ? 1 : 0), isNew = r.mine && !flipped.has(key); if (isNew) flipped.add(key);
+  const theirs = r.theirs, mine = r.mine, list = G.notes[r.id] ||= [];
+  const add = a => { const q = $('note').value.trim(); if (!q) return $('note').focus(); list.push({ q, a, n: r.n }); $('note').value = ''; saveNotes(); $('note').focus(); };
+  const noteRow = (x, l, i) => h('li', {}, h('span', {}, x.q),
+    h('button', { class: 'tag-' + x.a, 'aria-label': `Answer ${x.a || 'none'}, tap to change`, onclick: () => { x.a = { Yes: 'No', No: '', '': 'Yes' }[x.a]; saveNotes(); } }, x.a || '–'),
+    h('button', { 'aria-label': 'Delete note', style: 'min-width:44px', onclick: () => { l.splice(i, 1); saveNotes(); } }, '×'));
+  const past = Object.entries(G.notes).filter(([id, l]) => id !== r.id && l.length);
+  return h('div', {}, top, h('main', { class: 'play' },
+    h('div', { class: `panel char stack p${1 - seat}` },
+      h('p', { class: 'muted' }, `Round ${+r.n}${r.phase === 'done' ? ' is over' : ''}`),
+      h('h2', {}, `${on} is ${text(theirs.name, 60) || 'this one'}`),
+      face(theirs, G.imgs[theirs.key]),
+      r.solved[1] && h('p', {}, `${on} got it.`)),
+    h('div', { class: 'stack' },
+      h('div', { class: `panel char mine p${seat}` },
+        mine ? face(mine, G.imgs[mine.key], isNew ? 'flip' : '') : backCard(),
+        h('div', {}, h('h3', {}, mine ? `You ${r.solved[0] ? 'are' : 'were'} ${text(mine.name, 60) || 'this one'}` : 'Your character'),
+          h('p', { class: 'muted' }, mine ? (r.solved[0] ? 'You got it!' : 'Not this time.') : 'Hidden until you guess it. Say your guess out loud.'))),
+      r.rule && h('div', { class: 'hint' }, h('strong', {}, 'Rule: '), text(r.rule, 400)),
+      h('div', { class: 'panel stack' }, h('h3', {}, 'Your notes'),
+        h('form', { class: 'stack', onsubmit: e => { e.preventDefault(); add(''); } },
+          h('input', { id: 'note', maxlength: 200, 'aria-label': 'What you asked', placeholder: 'What you asked', autocomplete: 'off' }),
+          h('div', { class: 'row' }, h('button', { type: 'button', id: 'yes', onclick: () => add('Yes') }, 'Yes'), h('button', { type: 'button', id: 'no', onclick: () => add('No') }, 'No'),
+            h('button', { class: 'link' }, 'Save without an answer'))),
+        list.length ? h('ul', { class: 'notes' }, list.map((x, i) => noteRow(x, list, i))) : h('p', { class: 'muted small' }, 'Only you can see these.'),
+        past.length > 0 && h('details', { id: 'past' }, h('summary', {}, 'Earlier rounds'), past.map(([, l]) => [h('p', { class: 'small', style: 'margin-top:8px' }, 'Round ' + l[0].n), h('ul', { class: 'notes' }, l.map((x, i) => noteRow(x, l, i)))]))))));
+}
+
+function render() {
+  const a = document.activeElement, id = a && a.id, sel = id && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null, y = scrollY;
+  const keep = {}; for (const k of ['name', 'code', 'note']) if ($(k)) keep[k] = $(k).value;   // half-typed text
+  const pastOpen = $('past')?.open;
+  $('app').replaceChildren(screen === 'host' ? hostView() : screen === 'player' ? playerView() : homeView());
+  for (const k in keep) if ($(k)) $(k).value = keep[k];
+  if (pastOpen && $('past')) $('past').open = true;
+  if (id && $(id)) { $(id).focus({ preventScroll: true }); if (sel && sel[0] !== null) try { $(id).setSelectionRange(...sel); } catch {} }
+  scrollTo(0, y);
+}
+addEventListener('hashchange', () => { if (screen === 'home') { const c = $('code'); if (c) c.value = ''; $('app').replaceChildren(); render(); } });
+
+/* ---------- start ---------- */
+(async () => {
+  render();
+  if (!window.Peer) { homeErr = 'The connection library didn’t load. Check your internet or ad blocker, then refresh.'; return render(); }
+  try { saved = await idb('readonly', s => s.get('lobby')) || null; } catch {}
+  const role = ss.get('who-role');
+  if (screen !== 'home') return;
+  if (role?.role === 'host' && saved) return startHost(saved, false);
+  if (role?.role === 'player') return joinLobby(role.code, role.name);
+  render();
+})();
+}
+</script>
+</body>
+</html>
